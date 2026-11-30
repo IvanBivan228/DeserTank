@@ -1,0 +1,36 @@
+name: build
+on: [push, workflow_dispatch]
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install platformio esptool==4.7.0
+      - name: settings
+        run: |
+          cat > platformio.ini <<'EOF'
+          [env:cardputer-adv]
+          platform = espressif32@6.7.0
+          board = esp32-s3-devkitc-1
+          framework = arduino
+          build_flags =
+              -DESP32S3
+              -DARDUINO_USB_CDC_ON_BOOT=1
+              -DARDUINO_USB_MODE=1
+          lib_deps =
+              https://github.com/m5stack/M5Cardputer.git
+          EOF
+      - run: pio run
+      - name: make one bin
+        run: |
+          B=.pio/build/cardputer-adv
+          A=$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin
+          esptool.py --chip esp32s3 merge_bin -o DesertTank-CardputerADV.bin --flash_size 8MB 0x0 $B/bootloader.bin 0x8000 $B/partitions.bin 0xe000 $A 0x10000 $B/firmware.bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DesertTank-CardputerADV
+          path: DesertTank-CardputerADV.bin
+          if-no-files-found: error
